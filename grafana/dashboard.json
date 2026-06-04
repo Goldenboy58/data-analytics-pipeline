@@ -1,0 +1,60 @@
+{
+  "title": "Sales Analytics",
+  "uid": "sales-dashboard",
+  "panels": [
+    {
+      "title": "Total Revenue by Product",
+      "type": "bargauge",
+      "datasource": "PostgreSQL",
+      "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "datasource": "PostgreSQL",
+          "rawSql": "SELECT product, SUM(total_revenue) as revenue FROM sales_summary GROUP BY product ORDER BY revenue DESC",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "title": "Revenue by Region",
+      "type": "piechart",
+      "datasource": "PostgreSQL",
+      "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+      "targets": [
+        {
+          "datasource": "PostgreSQL",
+          "rawSql": "SELECT region, SUM(total_revenue) as revenue FROM sales_summary GROUP BY region",
+          "format": "table"
+        }
+      ]
+    },
+    {
+      "title": "Daily Revenue Trend",
+      "type": "timeseries",
+      "datasource": "PostgreSQL",
+      "gridPos": { "x": 0, "y": 8, "w": 24, "h": 8 },
+      "targets": [
+        {
+          "datasource": "PostgreSQL",
+          "rawSql": "SELECT date AS time, SUM(total_revenue) as revenue FROM sales_summary GROUP BY date ORDER BY date",
+          "format": "time_series"
+        }
+      ]
+    },
+    {
+      "title": "Revenue by Category",
+      "type": "stat",
+      "datasource": "PostgreSQL",
+      "gridPos": { "x": 0, "y": 16, "w": 12, "h": 6 },
+      "targets": [
+        {
+          "datasource": "PostgreSQL",
+          "rawSql": "SELECT category, SUM(total_revenue) as revenue FROM sales_summary GROUP BY category",
+          "format": "table"
+        }
+      ]
+    }
+  ],
+  "schemaVersion": 38,
+  "version": 1
+}

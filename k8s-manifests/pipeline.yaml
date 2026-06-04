@@ -1,0 +1,95 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  name: pg-secret
+type: Opaque
+stringData:
+  password: admin123
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: sales-data
+data:
+  sales.csv: |
+    date,product,category,quantity,price,region
+    2024-01-01,Laptop,Electronics,5,999.99,North
+    2024-01-01,Phone,Electronics,10,499.99,South
+    2024-01-01,Desk,Furniture,3,299.99,East
+    2024-01-02,Laptop,Electronics,7,999.99,South
+    2024-01-02,Chair,Furniture,8,149.99,North
+    2024-01-02,Phone,Electronics,12,499.99,West
+    2024-01-03,Tablet,Electronics,6,399.99,East
+    2024-01-03,Desk,Furniture,4,299.99,West
+    2024-01-03,Laptop,Electronics,9,999.99,North
+    2024-01-04,Phone,Electronics,15,499.99,South
+    2024-01-04,Chair,Furniture,10,149.99,East
+    2024-01-04,Tablet,Electronics,8,399.99,North
+    2024-01-05,Laptop,Electronics,6,999.99,West
+    2024-01-05,Desk,Furniture,5,299.99,South
+    2024-01-05,Phone,Electronics,20,499.99,North
+    2024-01-06,Chair,Furniture,12,149.99,West
+    2024-01-06,Tablet,Electronics,9,399.99,South
+    2024-01-06,Laptop,Electronics,4,999.99,East
+    2024-01-07,Phone,Electronics,18,499.99,West
+    2024-01-07,Desk,Furniture,6,299.99,North
+---
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: kafka-producer
+spec:
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+      - name: producer
+        image: hushtech1/producer:latest
+        env:
+        - name: KAFKA_BROKER
+          value: kafka-service:9092
+        - name: KAFKA_TOPIC
+          value: sales
+        - name: CSV_FILE
+          value: /data/sales.csv
+        volumeMounts:
+        - name: csv-data
+          mountPath: /data
+      volumes:
+      - name: csv-data
+        configMap:
+          name: sales-data
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: spark-processor
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: spark-processor
+  template:
+    metadata:
+      labels:
+        app: spark-processor
+    spec:
+      containers:
+      - name: processor
+        image: hushtech1/processor:latest
+        env:
+        - name: KAFKA_BROKER
+          value: kafka-service:9092
+        - name: KAFKA_TOPIC
+          value: sales
+        - name: PG_HOST
+          value: postgresql-service
+        - name: PG_DB
+          value: analytics
+        - name: PG_USER
+          value: admin
+        - name: PG_PASSWORD
+          valueFrom:
+            secretKeyRef:
+              name: pg-secret
+              key: password

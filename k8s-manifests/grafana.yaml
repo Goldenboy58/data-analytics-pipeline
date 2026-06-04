@@ -1,0 +1,148 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-datasource
+data:
+  datasource.yaml: |
+    apiVersion: 1
+    datasources:
+      - name: PostgreSQL
+        type: postgres
+        url: postgresql-service:5432
+        database: analytics
+        user: admin
+        secureJsonData:
+          password: admin123
+        jsonData:
+          sslmode: disable
+          postgresVersion: 1500
+        isDefault: true
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard
+data:
+  dashboard.json: |
+    {
+      "title": "Sales Analytics",
+      "uid": "sales-dashboard",
+      "panels": [
+        {
+          "title": "Total Revenue by Product",
+          "type": "bargauge",
+          "datasource": "PostgreSQL",
+          "gridPos": { "x": 0, "y": 0, "w": 12, "h": 8 },
+          "targets": [{ "datasource": "PostgreSQL", "rawSql": "SELECT product, SUM(total_revenue) as revenue FROM sales_summary GROUP BY product ORDER BY revenue DESC", "format": "table" }]
+        },
+        {
+          "title": "Revenue by Region",
+          "type": "piechart",
+          "datasource": "PostgreSQL",
+          "gridPos": { "x": 12, "y": 0, "w": 12, "h": 8 },
+          "targets": [{ "datasource": "PostgreSQL", "rawSql": "SELECT region, SUM(total_revenue) as revenue FROM sales_summary GROUP BY region", "format": "table" }]
+        },
+        {
+          "title": "Daily Revenue Trend",
+          "type": "timeseries",
+          "datasource": "PostgreSQL",
+          "gridPos": { "x": 0, "y": 8, "w": 24, "h": 8 },
+          "targets": [{ "datasource": "PostgreSQL", "rawSql": "SELECT date AS time, SUM(total_revenue) as revenue FROM sales_summary GROUP BY date ORDER BY date", "format": "time_series" }]
+        },
+        {
+          "title": "Revenue by Category",
+          "type": "stat",
+          "datasource": "PostgreSQL",
+          "gridPos": { "x": 0, "y": 16, "w": 12, "h": 6 },
+          "targets": [{ "datasource": "PostgreSQL", "rawSql": "SELECT category, SUM(total_revenue) as revenue FROM sales_summary GROUP BY category", "format": "table" }]
+        }
+      ],
+      "schemaVersion": 38,
+      "version": 1
+    }
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-provider
+data:
+  dashboard-provider.yaml: |
+    apiVersion: 1
+    providers:
+      - name: Sales Dashboard
+        type: file
+        options:
+          path: /var/lib/grafana/dashboards
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: grafana-pvc
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: grafana
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: grafana
+  template:
+    metadata:
+      labels:
+        app: grafana
+    spec:
+      containers:
+      - name: grafana
+        image: grafana/grafana:10.0.0
+        ports:
+        - containerPort: 3000
+        env:
+        - name: GF_SECURITY_ADMIN_USER
+          value: admin
+        - name: GF_SECURITY_ADMIN_PASSWORD
+          value: admin123
+        - name: GF_AUTH_ANONYMOUS_ENABLED
+          value: "false"
+        volumeMounts:
+        - name: grafana-data
+          mountPath: /var/lib/grafana
+        - name: datasource
+          mountPath: /etc/grafana/provisioning/datasources
+        - name: dashboard-provider
+          mountPath: /etc/grafana/provisioning/dashboards
+        - name: dashboard-json
+          mountPath: /var/lib/grafana/dashboards
+      volumes:
+      - name: grafana-data
+        persistentVolumeClaim:
+          claimName: grafana-pvc
+      - name: datasource
+        configMap:
+          name: grafana-datasource
+      - name: dashboard-provider
+        configMap:
+          name: grafana-dashboard-provider
+      - name: dashboard-json
+        configMap:
+          name: grafana-dashboard
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: grafana-service
+spec:
+  type: NodePort
+  selector:
+    app: grafana
+  ports:
+  - port: 3000
+    targetPort: 3000
+    nodePort: 30090
